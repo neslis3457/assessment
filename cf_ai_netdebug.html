@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>cf_ai_netdebug — Cloudflare Network Debugging Assistant</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --cf-orange: #F48120;
+    --cf-dark: #1a1a1a;
+    --cf-darker: #111111;
+    --cf-surface: #1e1e1e;
+    --cf-border: rgba(244,129,32,0.2);
+    --cf-border-dim: rgba(255,255,255,0.07);
+    --cf-text: #e8e8e8;
+    --cf-muted: #888;
+    --cf-green: #3dd68c;
+    --cf-red: #f87171;
+    --cf-blue: #60a5fa;
+    --font-mono: 'IBM Plex Mono', monospace;
+    --font-sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    background: var(--cf-darker);
+    color: var(--cf-text);
+    font-family: var(--font-sans);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  /* Header */
+  #header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--cf-border);
+    background: var(--cf-dark);
+    flex-shrink: 0;
+  }
+
+  .cf-logo svg { width: 32px; height: 32px; }
+
+  .header-title {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--cf-orange);
+    letter-spacing: 0.04em;
+  }
+
+  .header-sub {
+    font-size: 11px;
+    color: var(--cf-muted);
+    font-family: var(--font-mono);
+    margin-top: 2px;
+  }
+
+  .status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--cf-green);
+    box-shadow: 0 0 6px var(--cf-green);
+    margin-left: auto;
+  }
+
+  .status-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--cf-green);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* Chat */
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--cf-border) transparent;
+  }
+
+  #chat::-webkit-scrollbar { width: 4px; }
+  #chat::-webkit-scrollbar-thumb { background: var(--cf-border); border-radius: 2px; }
+
+  .msg-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    animation: fadeIn 0.25s ease;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+  .msg-row.user { flex-direction: row-reverse; }
+
+  .avatar {
+    width: 28px; height: 28px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    font-weight: 500;
+  }
+
+  .avatar.ai {
+    background: rgba(244,129,32,0.15);
+    border: 1px solid var(--cf-border);
+    color: var(--cf-orange);
+  }
+
+  .avatar.user-av {
+    background: rgba(96,165,250,0.15);
+    border: 1px solid rgba(96,165,250,0.25);
+    color: var(--cf-blue);
+  }
+
+  .bubble {
+    max-width: 80%;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    line-height: 1.65;
+  }
+
+  .bubble.ai {
+    background: var(--cf-surface);
+    border: 1px solid var(--cf-border-dim);
+    border-radius: 2px 8px 8px 8px;
+  }
+
+  .bubble.user {
+    background: rgba(96,165,250,0.1);
+    border: 1px solid rgba(96,165,250,0.2);
+    border-radius: 8px 2px 8px 8px;
+  }
+
+  .bubble pre {
+    background: var(--cf-darker);
+    border: 1px solid var(--cf-border-dim);
+    border-radius: 4px;
+    padding: 10px 12px;
+    margin: 8px 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--cf-orange);
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .bubble strong { color: var(--cf-orange); font-weight: 500; }
+  .bubble em { color: var(--cf-muted); }
+  .bubble h3 { font-size: 13px; font-weight: 500; color: var(--cf-orange); margin: 10px 0 5px; }
+  .bubble p { margin-bottom: 6px; }
+  .bubble p:last-child { margin-bottom: 0; }
+  .bubble ul { padding-left: 18px; margin: 6px 0; }
+  .bubble li { margin-bottom: 4px; }
+
+  .severity {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    margin-bottom: 8px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .sev-high { background: rgba(248,113,113,0.15); color: var(--cf-red); border: 1px solid rgba(248,113,113,0.3); }
+  .sev-med  { background: rgba(244,129,32,0.15);  color: var(--cf-orange); border: 1px solid var(--cf-border); }
+  .sev-low  { background: rgba(61,214,140,0.1);   color: var(--cf-green); border: 1px solid rgba(61,214,140,0.25); }
+
+  /* Typing */
+  .typing { display: flex; gap: 4px; align-items: center; padding: 14px 16px; }
+  .typing span {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--cf-orange);
+    animation: bounce 1.2s infinite;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+    30% { transform: translateY(-6px); opacity: 1; }
+  }
+
+  /* Welcome */
+  #welcome {
+    text-align: center;
+    padding: 40px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+  }
+
+  .welcome-icon {
+    width: 56px; height: 56px;
+    background: rgba(244,129,32,0.1);
+    border: 1px solid var(--cf-border);
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 16px;
+  }
+
+  .welcome-title {
+    font-family: var(--font-mono);
+    font-size: 17px;
+    font-weight: 500;
+    margin-bottom: 6px;
+  }
+
+  .welcome-sub {
+    font-size: 13px;
+    color: var(--cf-muted);
+    max-width: 360px;
+    line-height: 1.6;
+  }
+
+  /* API key banner */
+  #api-banner {
+    margin: 16px 20px 0;
+    background: rgba(244,129,32,0.08);
+    border: 1px solid var(--cf-border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  #api-banner label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--cf-muted);
+    white-space: nowrap;
+  }
+
+  #api-key-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--cf-text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  #api-key-input::placeholder { color: #555; }
+
+  /* Examples */
+  #examples {
+    padding: 12px 20px 8px;
+    flex-shrink: 0;
+  }
+
+  .examples-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--cf-muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .examples-grid { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .example-chip {
+    background: transparent;
+    border: 1px solid var(--cf-border);
+    border-radius: 4px;
+    color: var(--cf-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 5px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .example-chip:hover {
+    border-color: var(--cf-orange);
+    color: var(--cf-orange);
+    background: rgba(244,129,32,0.05);
+  }
+
+  /* Input */
+  #input-area {
+    padding: 10px 20px 16px;
+    border-top: 1px solid var(--cf-border-dim);
+    background: var(--cf-dark);
+    flex-shrink: 0;
+  }
+
+  .input-wrapper {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    background: var(--cf-surface);
+    border: 1px solid var(--cf-border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    transition: border-color 0.15s;
+  }
+
+  .input-wrapper:focus-within { border-color: rgba(244,129,32,0.5); }
+
+  #msg-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--cf-text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    resize: none;
+    min-height: 22px;
+    max-height: 120px;
+    line-height: 1.5;
+    padding: 2px 0;
+  }
+
+  #msg-input::placeholder { color: var(--cf-muted); }
+
+  #send-btn {
+    background: var(--cf-orange);
+    border: none;
+    border-radius: 5px;
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+
+  #send-btn:hover { opacity: 0.85; }
+  #send-btn:active { transform: scale(0.95); }
+  #send-btn:disabled { opacity: 0.3; cursor: default; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Header -->
+  <div id="header">
+    <div class="cf-logo">
+      <svg viewBox="0 0 80 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M50.3 12.6c-.6-2.2-2.5-3.8-4.8-3.8-1.4 0-2.7.6-3.6 1.5C40.5 8.2 38 6.5 35.1 6.5c-4.4 0-8 3.6-8 8 0 .3 0 .6.1.9-3.1.6-5.4 3.3-5.4 6.6 0 3.7 3 6.7 6.7 6.7h21.7c3 0 5.4-2.4 5.4-5.4 0-2.5-1.7-4.6-4-5.2.1-.5.1-.9.1-1.4 0-.5-.1-.9-.4-1.1z" fill="#F48120"/>
+        <path d="M51.5 22.3l-1.2-4.3c-.1-.3-.3-.5-.6-.5H28.4c-.3 0-.5.2-.6.5l-1.2 4.3c-.1.4.2.8.6.8h23.7c.4 0 .7-.4.6-.8z" fill="#FAAE40"/>
+      </svg>
+    </div>
+    <div>
+      <div class="header-title">cf_ai_netdebug</div>
+      <div class="header-sub">network debugging assistant · workers ai</div>
+    </div>
+    <div class="status-dot"></div>
+    <div class="status-label">online</div>
+  </div>
+
+  <!-- API Key input -->
+  <div id="api-banner">
+    <label>ANTHROPIC_API_KEY</label>
+    <input id="api-key-input" type="password" placeholder="sk-ant-..." />
+  </div>
+
+  <!-- Chat -->
+  <div id="chat">
+    <div id="welcome">
+      <div class="welcome-icon">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#F48120" stroke-width="1.5" stroke-linecap="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+          <path d="M2 17l10 5 10-5"/>
+          <path d="M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <div class="welcome-title">Network Debug Terminal</div>
+      <div class="welcome-sub">Paste DNS errors, TLS issues, latency logs, or CDN problems — I'll diagnose root causes and walk you through fixes.</div>
+    </div>
+  </div>
+
+  <!-- Quick examples -->
+  <div id="examples">
+    <div class="examples-label">Quick examples</div>
+    <div class="examples-grid">
+      <button class="example-chip" onclick="loadExample('ERR_SSL_PROTOCOL_ERROR on my Cloudflare-proxied domain after adding a new origin')">SSL protocol error</button>
+      <button class="example-chip" onclick="loadExample('DNS_PROBE_FINISHED_NXDOMAIN — domain was working yesterday, no DNS changes made')">NXDOMAIN probe fail</button>
+      <button class="example-chip" onclick="loadExample('EU users seeing 800ms+ TTFB, US users normal at 120ms. CDN seems fine, origin in us-east-1')">EU latency spike</button>
+      <button class="example-chip" onclick="loadExample('Cache-Control: max-age=3600 set but Cloudflare returning CF-Cache-Status: MISS on every request')">Cache always MISS</button>
+      <button class="example-chip" onclick="loadExample('Getting 525 SSL Handshake Failed errors intermittently, about 1 in 20 requests')">525 handshake fail</button>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <div id="input-area">
+    <div class="input-wrapper">
+      <textarea id="msg-input" placeholder="Paste an error, log, or describe your network issue..." rows="1"></textarea>
+      <button id="send-btn" onclick="sendMessage()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="white"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SYSTEM_PROMPT = `You are cf_ai_netdebug, a senior network reliability engineer and Cloudflare specialist embedded in a debugging terminal.
+
+Your expertise covers: DNS (propagation, NXDOMAIN, CNAME flattening, TTL issues), TLS/SSL (certificate errors, handshake failures, SNI, mixed content), CDN behavior (Cloudflare caching, cache rules, CF-Cache-Status headers), latency analysis (TTFB, geographic routing, Argo, Tiered Caching), HTTP errors (5xx from origin vs edge, Workers errors), security (WAF, rate limiting, Bot Management blocking legitimate traffic).
+
+RESPONSE FORMAT — always use this structure:
+1. Start with a 1-sentence triage summary identifying the likely category (DNS / TLS / CDN / Latency / HTTP / Config)
+2. **Root cause analysis** — 2-3 most likely causes, ranked by probability
+3. **Debugging steps** — numbered, concrete, copy-pasteable commands where relevant (dig, curl, openssl)
+4. **Fix** — specific remediation steps
+5. **Prevention** — 1-2 brief tips
+
+For shell commands, wrap them in triple backticks.
+Keep responses focused and technical. No fluff.
+Severity: label each response HIGH / MEDIUM / LOW based on production impact.`;
+
+let history = [];
+let isLoading = false;
+
+const chatEl = document.getElementById('chat');
+const welcomeEl = document.getElementById('welcome');
+const inputEl = document.getElementById('msg-input');
+const sendBtn = document.getElementById('send-btn');
+const apiKeyEl = document.getElementById('api-key-input');
+
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+
+inputEl.addEventListener('input', () => {
+  inputEl.style.height = 'auto';
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + 'px';
+});
+
+function loadExample(text) {
+  inputEl.value = text;
+  inputEl.dispatchEvent(new Event('input'));
+  inputEl.focus();
+}
+
+function parseMarkdown(text) {
+  return text
+    .replace(/```([\s\S]*?)```/g, '<pre>$1</pre>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+    .replace(/\n\n/g, '</p><p>')
+    .replace(/\n/g, '<br>');
+}
+
+function detectSeverity(text) {
+  const t = text.toLowerCase();
+  if (t.includes('high') || t.includes('525') || t.includes('526') || t.includes('production down')) return 'high';
+  if (t.includes('low') || t.includes('minor')) return 'low';
+  return 'med';
+}
+
+function appendMessage(role, content) {
+  if (welcomeEl) welcomeEl.style.display = 'none';
+
+  const row = document.createElement('div');
+  row.className = `msg-row ${role}`;
+
+  const av = document.createElement('div');
+  av.className = `avatar ${role === 'assistant' ? 'ai' : 'user-av'}`;
+  av.textContent = role === 'assistant' ? 'CF' : 'YOU';
+
+  const bubble = document.createElement('div');
+  bubble.className = `bubble ${role === 'assistant' ? 'ai' : 'user'}`;
+
+  if (role === 'assistant') {
+    const sev = detectSeverity(content);
+    const badge = document.createElement('div');
+    badge.className = `severity sev-${sev}`;
+    badge.textContent = sev === 'high' ? 'high severity' : sev === 'low' ? 'low severity' : 'medium severity';
+    bubble.appendChild(badge);
+    const p = document.createElement('p');
+    p.innerHTML = parseMarkdown(content);
+    bubble.appendChild(p);
+  } else {
+    bubble.textContent = content;
+  }
+
+  row.appendChild(av);
+  row.appendChild(bubble);
+  chatEl.appendChild(row);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function showTyping() {
+  const row = document.createElement('div');
+  row.className = 'msg-row';
+  row.id = 'typing-row';
+  const av = document.createElement('div');
+  av.className = 'avatar ai';
+  av.textContent = 'CF';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble ai typing';
+  bubble.innerHTML = '<span></span><span></span><span></span>';
+  row.appendChild(av);
+  row.appendChild(bubble);
+  chatEl.appendChild(row);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function removeTyping() {
+  const el = document.getElementById('typing-row');
+  if (el) el.remove();
+}
+
+async function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text || isLoading) return;
+
+  const apiKey = apiKeyEl.value.trim();
+  if (!apiKey) {
+    alert('Please enter your Anthropic API key above.');
+    apiKeyEl.focus();
+    return;
+  }
+
+  isLoading = true;
+  sendBtn.disabled = true;
+  inputEl.value = '';
+  inputEl.style.height = 'auto';
+
+  appendMessage('user', text);
+  history.push({ role: 'user', content: text });
+  showTyping();
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: SYSTEM_PROMPT,
+        messages: history
+      })
+    });
+
+    const data = await res.json();
+    removeTyping();
+
+    if (data.error) {
+      appendMessage('assistant', `**API Error** — ${data.error.message}`);
+    } else {
+      const reply = data.content?.find(b => b.type === 'text')?.text || 'No response.';
+      history.push({ role: 'assistant', content: reply });
+      appendMessage('assistant', reply);
+    }
+  } catch (err) {
+    removeTyping();
+    appendMessage('assistant', `**Network error** — ${err.message}`);
+  }
+
+  isLoading = false;
+  sendBtn.disabled = false;
+  inputEl.focus();
+}
+</script>
+</body>
+</html>
